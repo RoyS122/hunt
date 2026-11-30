@@ -19,3 +19,4 @@ export type Flag = struct {
 
 
 export type CompanyQuery = (u32|str);
+export type ContactQuery = (u32|[2]str);

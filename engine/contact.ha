@@ -337,3 +337,135 @@ export fn getContactIndexList() []ContactIndex = {
     };
     return contacts;
 };
+
+export fn getContact(query: ContactQuery) (Contact | void) = {
+    let indpath: path::buffer = match(getContactIndexPath()) {
+        case let p: path::buffer => yield p;
+        case let e: errors::error => {
+            fmt::println("Error loading path")!;
+            return;
+        };
+    };
+
+    let fb: []u8 = readfile(path::string(&indpath))!;
+
+    if (!bytes::equal(fb[..4], MAGIC)){
+        fmt::println("Can't find the index, maybe some files are corrupted")!;
+        return;
+    };
+    let entrylen: u32 = endian::legetu32(fb[7..11]);
+
+
+    let index: ContactIndex  = :search {match(query) {
+        case let id: u32 =>
+            if (id > entrylen) {
+                fmt::println("This id does not exist in hunt repertory.")!;
+                return;
+            };
+            let cursor: u64 = 12;
+            for(let i: u32 = 0; i < id && i < entrylen; i += 1) {
+                cursor += endian::legetu32(fb[cursor..cursor + 4]);
+            };
+
+            let cInd: ContactIndex = ContactIndex{...};
+            cInd.head.chunksize = endian::legetu32(fb[cursor..cursor + 4]);
+            cInd.head.id = id;
+            cursor += 12;
+
+
+            cInd.first_name_size = fb[cursor];
+            cursor += 1;
+            cInd.first_name = strings::fromutf8_unsafe(fb[cursor..cursor + cInd.first_name_size]);
+            cursor += cInd.first_name_size;
+            cInd.last_name_size = fb[cursor];
+            cursor += 1;
+            cInd.last_name = strings::fromutf8_unsafe(fb[cursor..cursor + cInd.last_name_size]);
+            yield :search, cInd;
+
+
+        case let names: [2]str =>
+            let cursor: u32 = 12;
+            for(let i: u32 = 0; i < entrylen; i += 1) {
+
+                let checkstart: u64 = cursor;
+                let cInd: ContactIndex = ContactIndex{...};
+                cInd.head.chunksize = endian::legetu32(fb[cursor..cursor + 4]);
+                cInd.head.id = endian::legetu32(fb[cursor + 4..cursor + 8]);
+                cursor += 12;
+
+
+                cInd.first_name_size = fb[cursor];
+                cursor += 1;
+                cInd.first_name = strings::fromutf8_unsafe(fb[cursor..cursor + cInd.first_name_size]);
+                cursor += cInd.first_name_size;
+                cInd.last_name_size = fb[cursor];
+                cursor += 1;
+                cInd.last_name = strings::fromutf8_unsafe(fb[cursor..cursor + cInd.last_name_size]);
+
+
+                if (cInd.first_name == names[0] && cInd.last_name == names[1]) {
+                   yield :search, cInd;
+                };
+
+
+                cursor += cInd.head.chunksize - (cursor - checkstart): u32;
+
+            };
+            return;
+
+    };
+    };
+
+    let contpath: path::buffer = match(getContactPath(index.head.id, index.first_name, index.last_name)) {
+        case let p: path::buffer => yield p;
+        case let e: errors::error => {
+            fmt::println("error getting contact path")!;
+            return;
+        };
+    };
+
+    fb = readfile(path::string(&contpath))!;
+
+
+    if (!bytes::equal(fb[..4], MAGIC)){
+        fmt::println("Can't find the contact file, maybe some files are corrupted")!;
+        return;
+    };
+
+    let cursor: u32 = 12;
+
+    let cont: Contact = Contact{...};
+    cont.head.id = index.head.id;
+    cont.head.chunksize = endian::legetu32(fb[cursor..cursor + 4]);
+    cursor += 8;
+
+    cont.company_id = endian::legetu32(fb[cursor..cursor + 4]);
+    cursor += 4;
+
+    cont.first_name_size = index.first_name_size;
+    cont.first_name = index.first_name;
+    cont.last_name_size = index.last_name_size;
+    cont.last_name = index.last_name;
+    cursor += 2 + index.first_name_size + index.last_name_size;
+
+    cont.email_size = endian::legetu16(fb[cursor..cursor + 2]);
+    cursor += 2;
+    cont.email = strings::fromutf8_unsafe(fb[cursor..cursor + cont.email_size]);
+    cursor += cont.email_size;
+
+    cont.phone_size = fb[cursor];
+    cursor += 1;
+    cont.phone = strings::fromutf8_unsafe(fb[cursor..cursor + cont.phone_size]);
+    cursor += cont.phone_size;
+
+    cont.position_size = fb[cursor];
+    cursor += 1;
+    cont.position = strings::fromutf8_unsafe(fb[cursor..cursor + cont.position_size]);
+    cursor += cont.position_size;
+
+    cont.created_at = endian::legetu64(fb[cursor..cursor + 8]): i64;
+
+    return cont;
+
+
+};
