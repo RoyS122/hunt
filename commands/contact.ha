@@ -5,6 +5,7 @@ use engine;
 use strconv;
 use errors;
 use types;
+use texts;
 
 export fn contact(args: []str) void = {
     if(len(args) < 2) {
@@ -14,8 +15,8 @@ export fn contact(args: []str) void = {
     switch(args[1]) {
         case "list", "l" => listcont(args[1..]);
         case "add", "a" => addcont(args[1..]);
+        case "show", "s" => showcont(args[1..]);
         // case "edit", "e" => edit(args[1..]);
-        // case "show", "s" => show(args[1..]);
         case => { const hargs: []str = ["contact"]; help(hargs);};
     };
     os::exit(1);
@@ -71,7 +72,6 @@ fn addcont(args: []str) void = {
         case let id: u32 => fmt::printfln("Le contact {} {} a bien été ajoutée à l'id {}", args[1], args[2], id)!;
    };
 };
-
 
 fn listcont(args: []str) void = {
      let flags: []engine::Flag = engine::parseflags(args)!;
@@ -141,4 +141,45 @@ fn listcont(args: []str) void = {
 
         fmt::println("", c.head.id, " | ", curr_company_show," | ", c.first_name, c.last_name, " | ", positionDisp)!;
     };
+};
+
+fn showcont(args: []str) void = {
+    if(len(args) < 2) {
+        fmt::println("You should give a name or an id for the contact to show.")!;
+        return;
+    };
+
+    if(strings::hasprefix(args[1], "-")) {
+        fmt::println("You should use first argument of the add command to give a name for the contact.")!;
+        return;
+    };
+
+    let cquery: engine::ContactQuery = match(strconv::stou32(args[1])) {
+        case let id: u32 => yield id;
+        case =>
+            if(len(args) < 3){
+                fmt::println("Hunt need the first name and last name of contact to find him.")!;
+                return;
+            };
+            yield  [args[1], args[2]];
+
+    };
+
+    let c: engine::Contact = match (engine::getContact(cquery)) {
+        case let c: engine::Contact => yield c;
+        case void => {
+            fmt::println("Contact not recognized (Not registered yet or wrong name or id).")!;
+            return;
+        };
+    };
+    let companyname: str = "none";
+    match (engine::companyGet(c.company_id)) {
+        case let comp: engine::Company => companyname = comp.name;
+        case void => yield;
+    };
+
+
+    let datestr: str = engine::formatdate(c.created_at);
+    defer free(datestr);
+    fmt::printfln(texts::SHOW_CONTACT, c.head.id, c.first_name, c.last_name, companyname, c.email, c.phone, c.position, datestr)!;
 };

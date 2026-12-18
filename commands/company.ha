@@ -18,7 +18,7 @@ export fn company(args: []str) void = {
         case "list", "l" => list(args[1..]);
         case "add", "a" => addcomp(args[1..]);
         case "edit", "e" => edit(args[1..]);
-        case "show", "s" => show(args[1..]);
+        case "show", "s" => showcomp(args[1..]);
         case => { const hargs: []str = ["company"]; help(hargs);};
     };
     os::exit(1);
@@ -173,7 +173,7 @@ fn edit(args: []str) void = {
 
 };
 
-fn show(args: []str) void = {
+fn showcomp(args: []str) void = {
     if(len(args) < 2) {
         fmt::println("You should give a name or an id for the company to show.")!;
         return;
